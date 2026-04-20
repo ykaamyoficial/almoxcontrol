@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title">Histórico</div>
+    <div class="page-sub">Registro completo de todas as movimentações</div>
+  </div>
+</div>
+
+<!-- FILTROS -->
+<form method="get" style="margin-bottom:20px;">
+  <div class="search-bar">
+    <input type="text" name="busca" value="{{ filtro_busca }}" placeholder="Buscar ferramenta ou funcionário...">
+    <select name="tipo" style="max-width:180px;">
+      <option value="">Todos os tipos</option>
+      <option value="saida" {% if filtro_tipo == 'saida' %}selected{% endif %}>📤 Saídas</option>
+      <option value="devolucao" {% if filtro_tipo == 'devolucao' %}selected{% endif %}>📥 Devoluções</option>
+    </select>
+    <input type="date" name="data" value="{{ filtro_data }}" style="max-width:160px;" title="Filtrar por data">
+    <button type="submit" class="btn btn-ghost">Filtrar</button>
+    {% if filtro_busca or filtro_tipo or filtro_data %}
+    <a href="/controle" class="btn btn-ghost">Limpar</a>
+    {% endif %}
+  </div>
+</form>
+
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      <span class="material-icons" style="color:var(--text2);font-size:18px;">history</span>
+      Movimentações ({{ dados|length }})
+    </div>
+  </div>
+
+  {% if dados %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Tipo</th>
+          <th>Ferramenta</th>
+          <th>Funcionário</th>
+          <th>Qtd</th>
+          <th>Data</th>
+          <th>Estado</th>
+          <th>Obs</th>
+          <th>Confirmação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in dados %}
+        <tr>
+          <td class="td-mono">{{ d['id'] }}</td>
+          <td>
+            {% if d['tipo'] == 'saida' %}
+              <span class="badge badge-amber">📤 Saída</span>
+            {% else %}
+              <span class="badge badge-green">📥 Devolução</span>
+            {% endif %}
+          </td>
+          <td class="td-name">
+            {{ d['ferramenta'] }}
+            {% if d['codigo'] %}
+            <br><span class="td-mono">{{ d['codigo'] }}</span>
+            {% endif %}
+          </td>
+          <td>{{ d['funcionario_nome'] or '—' }}</td>
+          <td class="td-mono">{{ d['quantidade'] }}</td>
+          <td class="td-mono" style="white-space:nowrap;">
+            {{ d['data'][:16] if d['data'] else '—' }}
+          </td>
+          <td>
+            {% if d['estado_devolucao'] %}
+              {% if d['estado_devolucao'] == 'Bom' %}
+                <span class="badge badge-green">✅ {{ d['estado_devolucao'] }}</span>
+              {% elif d['estado_devolucao'] == 'Danificado' %}
+                <span class="badge badge-red">⚠️ {{ d['estado_devolucao'] }}</span>
+              {% else %}
+                <span class="badge badge-amber">🔧 {{ d['estado_devolucao'] }}</span>
+              {% endif %}
+            {% else %}—{% endif %}
+          </td>
+          <td style="font-size:12px;color:var(--text2);max-width:160px;">
+            {{ d['observacao'] or '—' }}
+          </td>
+          <td>
+            {% set tem_assinatura = d['assinatura_saida'] or d['assinatura_devolucao'] %}
+            {% set tem_foto = d['foto_confirmacao_saida'] or d['foto_confirmacao_devolucao'] %}
+            {% if tem_assinatura or tem_foto or d['foto'] %}
+            <button type="button" class="btn btn-ghost btn-sm btn-icon" title="Ver confirmação"
+              onclick="abrirDetalhe(
+                '{{ d['assinatura_saida'] or '' }}',
+                '{{ d['foto_confirmacao_saida'] or '' }}',
+                '{{ d['assinatura_devolucao'] or '' }}',
+                '{{ d['foto_confirmacao_devolucao'] or '' }}',
+                '{{ d['foto'] or '' }}',
+                '{{ d['tipo'] }}'
+              )">
+              <span class="material-icons" style="font-size:16px;color:var(--green);">verified</span>
+            </button>
+            {% else %}
+            <span class="badge" style="opacity:.4;font-size:10px;">sem registro</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">📋</div>
+    <div class="empty-title">Nenhuma movimentação encontrada</div>
+    <div class="empty-sub">{% if filtro_busca or filtro_tipo %}Tente outros filtros.{% else %}As movimentações aparecerão aqui.{% endif %}</div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- MODAL DETALHE CONFIRMAÇÃO -->
+<div class="modal-backdrop" id="modal-detalhe">
+  <div class="modal modal-large">
+    <div class="modal-title" style="display:flex;align-items:center;justify-content:space-between;">
+      <span>🔍 Comprovante de Identidade</span>
+      <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="fecharDetalhe()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+
+    <!-- SAÍDA -->
+    <div id="bloco-saida" style="display:none;">
+      <div class="detalhe-section-title">
+        <span class="badge badge-amber" style="font-size:12px;">📤 Saída — Quem retirou</span>
+      </div>
+      <div class="detalhe-grid">
+        <div class="detalhe-block">
+          <div class="detalhe-label">Assinatura na Retirada</div>
+          <img id="det-sig-saida" class="detalhe-img detalhe-sig" src="" alt="Assinatura">
+        </div>
+        <div class="detalhe-block">
+          <div class="detalhe-label">Foto na Retirada</div>
+          <img id="det-foto-saida" class="detalhe-img" src="" alt="Foto">
+        </div>
+      </div>
+    </div>
+
+    <div class="detalhe-divider" id="detalhe-divider" style="display:none;"></div>
+
+    <!-- DEVOLUÇÃO -->
+    <div id="bloco-dev" style="display:none;">
+      <div class="detalhe-section-title">
+        <span class="badge badge-green" style="font-size:12px;">📥 Devolução — Quem devolveu</span>
+      </div>
+      <div class="detalhe-grid">
+        <div class="detalhe-block">
+          <div class="detalhe-label">Assinatura na Devolução</div>
+          <img id="det-sig-dev" class="detalhe-img detalhe-sig" src="" alt="Assinatura">
+        </div>
+        <div class="detalhe-block">
+          <div class="detalhe-label">Foto na Devolução</div>
+          <img id="det-foto-dev" class="detalhe-img" src="" alt="Foto">
+        </div>
+      </div>
+    </div>
+
+    <!-- FOTO DA FERRAMENTA -->
+    <div id="bloco-foto-ferr" style="display:none;">
+      <div class="detalhe-divider"></div>
+      <div class="detalhe-section-title">
+        <span class="badge badge-blue" style="font-size:12px;">📷 Foto da Ferramenta</span>
+      </div>
+      <img id="det-foto-ferr" class="detalhe-img" style="max-height:200px;width:auto;margin:0 auto;display:block;" src="" alt="Foto ferramenta">
+    </div>
+
+    <div class="modal-actions" style="margin-top:20px;">
+      <button type="button" class="btn btn-ghost" onclick="fecharDetalhe()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// Resolve src: base64 começa com 'data:', arquivo vai para /fotos/
+function resolverSrc(val) {
+  if (!val) return '';
+  if (val.startsWith('data:')) return val;
+  return '/fotos/' + val;
+}
+
+function abrirDetalhe(sigSaida, fotoSaida, sigDev, fotoDev, fotoFerr, tipo) {
+  // Saída
+  const temSaida = sigSaida || fotoSaida;
+  document.getElementById('bloco-saida').style.display = temSaida ? '' : 'none';
+  if (sigSaida) { document.getElementById('det-sig-saida').src = resolverSrc(sigSaida); document.getElementById('det-sig-saida').parentElement.style.display = ''; }
+  else { document.getElementById('det-sig-saida').parentElement.style.display = 'none'; }
+  if (fotoSaida) { document.getElementById('det-foto-saida').src = resolverSrc(fotoSaida); document.getElementById('det-foto-saida').parentElement.style.display = ''; }
+  else { document.getElementById('det-foto-saida').parentElement.style.display = 'none'; }
+
+  // Devolução
+  const temDev = sigDev || fotoDev;
+  document.getElementById('bloco-dev').style.display = temDev ? '' : 'none';
+  document.getElementById('detalhe-divider').style.display = (temSaida && temDev) ? '' : 'none';
+  if (sigDev) { document.getElementById('det-sig-dev').src = resolverSrc(sigDev); document.getElementById('det-sig-dev').parentElement.style.display = ''; }
+  else { document.getElementById('det-sig-dev').parentElement.style.display = 'none'; }
+  if (fotoDev) { document.getElementById('det-foto-dev').src = resolverSrc(fotoDev); document.getElementById('det-foto-dev').parentElement.style.display = ''; }
+  else { document.getElementById('det-foto-dev').parentElement.style.display = 'none'; }
+
+  // Foto ferramenta
+  if (fotoFerr) {
+    document.getElementById('bloco-foto-ferr').style.display = '';
+    document.getElementById('det-foto-ferr').src = fotoFerr.startsWith('data:') ? fotoFerr : '/fotos/' + fotoFerr;
+  } else {
+    document.getElementById('bloco-foto-ferr').style.display = 'none';
+  }
+
+  document.getElementById('modal-detalhe').classList.add('open');
+}
+
+function fecharDetalhe() {
+  document.getElementById('modal-detalhe').classList.remove('open');
+}
+
+document.getElementById('modal-detalhe').addEventListener('click', function(e) {
+  if (e.target === this) fecharDetalhe();
+});
+</script>
+
+{% endblock %}

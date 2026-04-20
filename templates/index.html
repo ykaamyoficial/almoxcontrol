@@ -1,0 +1,400 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title">Dashboard</div>
+    <div class="page-sub">Visão geral do almoxarifado</div>
+  </div>
+  <a href="/movimentar" class="btn btn-primary">
+    <span class="material-icons" style="font-size:16px;">output</span>
+    Nova Saída
+  </a>
+</div>
+
+<!-- STATS -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-icon">🔧</div>
+    <div class="stat-label">Ferramentas</div>
+    <div class="stat-value amber">{{ total_ferramentas }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon">👷</div>
+    <div class="stat-label">Funcionários</div>
+    <div class="stat-value blue">{{ total_funcionarios }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon">📤</div>
+    <div class="stat-label">Saídas em Aberto</div>
+    <div class="stat-value {{ 'red' if total_saidas > 0 else 'green' }}">{{ total_saidas }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon">📋</div>
+    <div class="stat-label">Total Movimentações</div>
+    <div class="stat-value">{{ total_movim }}</div>
+  </div>
+</div>
+
+<!-- SAÍDAS EM ABERTO -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      <span class="material-icons" style="color:var(--accent)">pending_actions</span>
+      Ferramentas em Uso — Saídas em Aberto
+    </div>
+    <span class="badge {% if total_saidas > 0 %}badge-red{% else %}badge-green{% endif %}">
+      {{ total_saidas }} registro{{ 's' if total_saidas != 1 else '' }}
+    </span>
+  </div>
+  {% if saidas %}
+  <div class="card-body">
+    {% for s in saidas %}
+    <div class="saida-item" id="saida-{{ s['id'] }}">
+      <div class="saida-info">
+        <div class="saida-name">{{ s['ferramenta'] }}</div>
+        <div class="saida-meta">
+          👷 {{ s['funcionario_nome'] or '—' }} &nbsp;·&nbsp;
+          🔢 {{ s['quantidade'] }} un. &nbsp;·&nbsp;
+          🕐 {{ s['data'][:16] if s['data'] else '—' }}
+          {% if s['observacao'] %}&nbsp;·&nbsp; 📝 {{ s['observacao'] }}{% endif %}
+        </div>
+      </div>
+      <div class="saida-actions">
+        <span class="badge badge-amber">● Em uso</span>
+        <button class="btn btn-success btn-sm"
+          onclick="abrirModal({{ s['id'] }}, '{{ s['ferramenta']|replace("'","\'") }}', '{{ (s['funcionario_nome'] or '')|replace("'","\'") }}')">
+          <span class="material-icons" style="font-size:14px;">keyboard_return</span>
+          Devolver
+        </button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">✅</div>
+    <div class="empty-title">Tudo devolvido!</div>
+    <div class="empty-sub">Nenhuma ferramenta em uso no momento.</div>
+  </div>
+  {% endif %}
+</div>
+
+<style>
+.sig-modal-backdrop{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:500;align-items:center;justify-content:center;padding:16px;}
+.sig-modal-backdrop.open{display:flex;}
+.sig-modal{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;width:100%;max-width:620px;}
+.sig-modal-title{font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:800;text-transform:uppercase;color:var(--accent);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;}
+.canvas-wrap-grande{position:relative;border:1.5px dashed var(--border2);border-radius:var(--radius);overflow:hidden;background:var(--surface2);}
+#sig-canvas-grande{width:100%;height:200px;display:block;touch-action:none;cursor:crosshair;}
+.sig-hint-grande{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--text3);font-family:monospace;pointer-events:none;}
+.foto-wrap-inner{position:relative;}
+.camera-flip-btn{position:absolute;top:6px;right:6px;z-index:10;background:rgba(0,0,0,0.55);border:none;border-radius:50%;width:32px;height:32px;cursor:pointer;display:none;align-items:center;justify-content:center;color:#fff;}
+</style>
+
+<!-- MODAL DEVOLUÇÃO -->
+<div class="modal-backdrop" id="modal-dev">
+  <div class="modal modal-large">
+    <div class="modal-title">📥 Registrar Devolução</div>
+    <p style="color:var(--text2);font-size:13px;margin-bottom:20px;" id="modal-info"></p>
+    <form id="form-dev" enctype="multipart/form-data">
+      <input type="hidden" name="foto_devolucao_nome" id="foto-dev-nome">
+      <div class="form-grid" style="margin-bottom:20px;">
+        <div class="form-group">
+          <label>Estado na Devolução</label>
+          <select name="estado">
+            <option value="Bom">✅ Bom estado</option>
+            <option value="Danificado">⚠️ Danificado</option>
+            <option value="Manutenção">🔧 Precisando manutenção</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Observação (opcional)</label>
+          <input type="text" name="observacao" placeholder="Ex: retornou com cabo desgastado">
+        </div>
+      </div>
+      <div class="confirmacao-section">
+        <div class="confirmacao-title">
+          <span class="material-icons" style="font-size:18px;color:var(--accent);">verified_user</span>
+          Confirmação de Identidade — Devolução
+        </div>
+        <div class="confirmacao-sub">Assinatura e foto obrigatórias para confirmar a devolução</div>
+        <div class="confirmacao-grid">
+          <!-- ASSINATURA -->
+          <div class="confirmacao-block">
+            <div class="confirmacao-block-title">
+              <span class="material-icons" style="font-size:15px;">draw</span>
+              Assinatura Digital *
+            </div>
+            <div class="canvas-wrap" style="cursor:pointer;min-height:80px;display:flex;align-items:center;justify-content:center;position:relative;" onclick="abrirModalAssinatura()">
+              <canvas id="canvas-dev-mini" width="280" height="80" style="width:100%;height:80px;display:block;pointer-events:none;"></canvas>
+              <div id="sig-preview-hint-dev" style="position:absolute;font-size:12px;color:var(--text3);font-family:monospace;pointer-events:none;">Clique para assinar</div>
+            </div>
+            <div class="canvas-actions">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="abrirModalAssinatura()">
+                <span class="material-icons" style="font-size:14px;">draw</span> Assinar
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="limparAssinaturaDev()">
+                <span class="material-icons" style="font-size:14px;">refresh</span> Limpar
+              </button>
+              <span class="canvas-status" id="status-dev"></span>
+            </div>
+            <input type="hidden" name="assinatura_devolucao" id="sig-dev">
+          </div>
+          <!-- FOTO -->
+          <div class="confirmacao-block">
+            <div class="confirmacao-block-title">
+              <span class="material-icons" style="font-size:15px;">photo_camera</span>
+              Foto do Funcionário *
+            </div>
+            <div class="foto-wrap" id="foto-wrap-dev">
+              <div class="foto-wrap-inner">
+                <video id="video-dev" autoplay playsinline muted style="display:none;width:100%;border-radius:8px;"></video>
+                <button type="button" class="camera-flip-btn" id="btn-flip-dev" onclick="virarCamera('dev')" title="Virar câmera">
+                  <span class="material-icons" style="font-size:16px;">flip_camera_ios</span>
+                </button>
+              </div>
+              <canvas id="foto-canvas-dev" style="display:none;"></canvas>
+              <img id="foto-preview-dev" style="display:none;width:100%;border-radius:8px;object-fit:cover;max-height:160px;">
+              <div class="foto-placeholder" id="foto-placeholder-dev">
+                <span class="material-icons" style="font-size:32px;color:var(--text3);">person</span>
+                <span style="font-size:12px;color:var(--text3);">Câmera não iniciada</span>
+              </div>
+            </div>
+            <div class="canvas-actions" style="flex-wrap:wrap;gap:6px;margin-top:6px;">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-camera-dev" onclick="iniciarCamera('dev','user')">
+                <span class="material-icons" style="font-size:14px;">videocam</span> Abrir Câmera
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-capturar-dev" onclick="capturarFoto('dev')" style="display:none;">
+                <span class="material-icons" style="font-size:14px;">camera</span> Capturar
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-refoto-dev" onclick="refazerFoto('dev')" style="display:none;">
+                <span class="material-icons" style="font-size:14px;">refresh</span> Refazer
+              </button>
+              <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+                <span class="material-icons" style="font-size:14px;">upload</span>
+                <input type="file" id="upload-dev" accept="image/*" style="display:none;" onchange="uploadFoto(this,'dev')">
+              </label>
+              <span class="canvas-status" id="status-foto-dev"></span>
+            </div>
+            <input type="hidden" name="foto_devolucao" id="foto-dev-data">
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-success" id="btn-confirmar-dev" onclick="submeterDevolucao()">
+          <span class="material-icons" style="font-size:16px;">check_circle</span> Confirmar Devolução
+        </button>
+        <button type="button" class="btn btn-ghost" onclick="fecharModal()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL ASSINATURA GRANDE -->
+<div class="sig-modal-backdrop" id="sig-modal">
+  <div class="sig-modal">
+    <div class="sig-modal-title">
+      <span>✍️ Assinatura Digital</span>
+      <button type="button" class="btn btn-ghost btn-sm btn-icon" onclick="fecharModalAssinatura()">
+        <span class="material-icons">close</span>
+      </button>
+    </div>
+    <p style="font-size:12px;color:var(--text3);margin-bottom:12px;font-family:monospace;">Assine com o dedo ou mouse</p>
+    <div class="canvas-wrap-grande">
+      <canvas id="sig-canvas-grande"></canvas>
+      <div class="sig-hint-grande" id="sig-hint-grande">Assine aqui</div>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:14px;justify-content:flex-end;">
+      <button type="button" class="btn btn-ghost btn-sm" onclick="limparCanvasGrande()">
+        <span class="material-icons" style="font-size:14px;">refresh</span> Limpar
+      </button>
+      <button type="button" class="btn btn-primary" onclick="confirmarAssinatura()">
+        <span class="material-icons" style="font-size:14px;">check</span> Salvar Assinatura
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+let modalDevId = null;
+const streams = {};
+const cameraFacing = {};
+
+function abrirModal(id, ferramenta, funcionario) {
+  modalDevId = id;
+  document.getElementById('modal-info').textContent = ferramenta + ' — ' + (funcionario || 'sem registro');
+  document.getElementById('modal-dev').classList.add('open');
+  limparAssinaturaDev();
+  refazerFotoSilent('dev');
+  document.getElementById('foto-dev-nome').value = '';
+}
+function fecharModal() {
+  document.getElementById('modal-dev').classList.remove('open');
+  if (streams['dev']) { streams['dev'].getTracks().forEach(t=>t.stop()); delete streams['dev']; }
+}
+document.getElementById('modal-dev').addEventListener('click',function(e){if(e.target===this)fecharModal();});
+
+// ── ASSINATURA MODAL GRANDE ──
+let sigCtx = null, sigDrawing = false;
+function abrirModalAssinatura() {
+  document.getElementById('sig-modal').classList.add('open');
+  const canvas = document.getElementById('sig-canvas-grande');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width  = Math.max(rect.width || 560, 300);
+  canvas.height = 200;
+  sigCtx = canvas.getContext('2d');
+  sigCtx.clearRect(0,0,canvas.width,canvas.height);
+  const val = document.getElementById('sig-dev').value;
+  if (val) {
+    const img=new Image(); img.onload=()=>sigCtx.drawImage(img,0,0,canvas.width,canvas.height); img.src=val;
+    document.getElementById('sig-hint-grande').style.display='none';
+  } else {
+    document.getElementById('sig-hint-grande').style.display='';
+  }
+  setupCanvasGrande(canvas);
+}
+function setupCanvasGrande(canvas) {
+  const novo = canvas.cloneNode(true);
+  canvas.parentNode.replaceChild(novo, canvas);
+  sigCtx = novo.getContext('2d');
+  // Redesenha se tinha assinatura
+  const val = document.getElementById('sig-dev').value;
+  if (val) { const img=new Image(); img.onload=()=>sigCtx.drawImage(img,0,0,novo.width,novo.height); img.src=val; }
+  function pos(e){const r=novo.getBoundingClientRect();const s=e.touches?e.touches[0]:e;return{x:(s.clientX-r.left)*(novo.width/r.width),y:(s.clientY-r.top)*(novo.height/r.height)};}
+  function start(e){e.preventDefault();sigDrawing=true;const p=pos(e);sigCtx.beginPath();sigCtx.moveTo(p.x,p.y);document.getElementById('sig-hint-grande').style.display='none';}
+  function move(e){e.preventDefault();if(!sigDrawing)return;const p=pos(e);sigCtx.lineTo(p.x,p.y);sigCtx.strokeStyle='#f59e0b';sigCtx.lineWidth=3;sigCtx.lineCap='round';sigCtx.lineJoin='round';sigCtx.stroke();}
+  function end(e){e.preventDefault();sigDrawing=false;}
+  novo.addEventListener('mousedown',start);novo.addEventListener('mousemove',move);novo.addEventListener('mouseup',end);
+  novo.addEventListener('touchstart',start,{passive:false});novo.addEventListener('touchmove',move,{passive:false});novo.addEventListener('touchend',end,{passive:false});
+}
+function fecharModalAssinatura(){document.getElementById('sig-modal').classList.remove('open');}
+function limparCanvasGrande(){const c=document.getElementById('sig-canvas-grande');if(sigCtx)sigCtx.clearRect(0,0,c.width,c.height);document.getElementById('sig-hint-grande').style.display='';}
+function confirmarAssinatura(){
+  const canvas=document.getElementById('sig-canvas-grande');
+  const data=canvas.toDataURL('image/png');
+  document.getElementById('sig-dev').value=data;
+  const mini=document.getElementById('canvas-dev-mini');
+  const mCtx=mini.getContext('2d');
+  mCtx.clearRect(0,0,mini.width,mini.height);
+  const img=new Image();img.onload=()=>mCtx.drawImage(img,0,0,mini.width,mini.height);img.src=data;
+  document.getElementById('sig-preview-hint-dev').style.display='none';
+  const s=document.getElementById('status-dev');s.textContent='✓ Assinado';s.style.color='var(--green)';
+  fecharModalAssinatura();
+}
+function limparAssinaturaDev(){
+  document.getElementById('sig-dev').value='';
+  const mini=document.getElementById('canvas-dev-mini');
+  mini.getContext('2d').clearRect(0,0,mini.width,mini.height);
+  document.getElementById('sig-preview-hint-dev').style.display='';
+  const s=document.getElementById('status-dev');if(s)s.textContent='';
+}
+document.getElementById('sig-modal').addEventListener('click',function(e){if(e.target===this)fecharModalAssinatura();});
+
+// ── CÂMERA ──
+function comprimirImagem(srcCanvas,maxDim,quality){let w=srcCanvas.width,h=srcCanvas.height;if(w>maxDim||h>maxDim){const r=Math.min(maxDim/w,maxDim/h);w=Math.round(w*r);h=Math.round(h*r);}const tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;tmp.getContext('2d').drawImage(srcCanvas,0,0,w,h);return tmp.toDataURL('image/jpeg',quality);}
+
+async function iniciarCamera(ctx,facing){
+  if(streams[ctx])streams[ctx].getTracks().forEach(t=>t.stop());
+  cameraFacing[ctx]=facing||'user';
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:cameraFacing[ctx]},width:{ideal:1280},height:{ideal:720}},audio:false});
+    streams[ctx]=stream;
+    const video=document.getElementById('video-'+ctx);
+    video.srcObject=stream;video.style.display='';
+    await new Promise(res=>{video.onloadedmetadata=()=>{video.play();res();};});
+    document.getElementById('foto-placeholder-'+ctx).style.display='none';
+    document.getElementById('btn-camera-'+ctx).style.display='none';
+    document.getElementById('btn-capturar-'+ctx).style.display='';
+    document.getElementById('btn-flip-'+ctx).style.display='flex';
+  }catch(err){
+    let msg='Não foi possível acessar a câmera.';
+    if(err.name==='NotAllowedError')msg='Permissão negada. Permita a câmera nas configurações.';
+    if(err.name==='NotFoundError')msg='Nenhuma câmera encontrada.';
+    if(err.name==='NotReadableError')msg='Câmera em uso por outro app.';
+    alert(msg+'\n\nUse o botão 📎 para enviar da galeria.');
+  }
+}
+function virarCamera(ctx){iniciarCamera(ctx,cameraFacing[ctx]==='user'?'environment':'user');}
+function capturarFoto(ctx){
+  const video=document.getElementById('video-'+ctx);
+  const fc=document.getElementById('foto-canvas-'+ctx);
+  fc.width=video.videoWidth||640;fc.height=video.videoHeight||480;
+  fc.getContext('2d').drawImage(video,0,0);
+  const data=comprimirImagem(fc,800,0.72);
+  document.getElementById('foto-'+ctx+'-data').value=data;
+  const img=document.getElementById('foto-preview-'+ctx);img.src=data;img.style.display='';
+  video.style.display='none';
+  if(streams[ctx])streams[ctx].getTracks().forEach(t=>t.stop());
+  document.getElementById('btn-capturar-'+ctx).style.display='none';
+  document.getElementById('btn-flip-'+ctx).style.display='none';
+  document.getElementById('btn-refoto-'+ctx).style.display='';
+  const s=document.getElementById('status-foto-'+ctx);s.textContent='✓ Foto capturada';s.style.color='var(--green)';
+}
+function refazerFoto(ctx){
+  document.getElementById('foto-preview-'+ctx).style.display='none';
+  document.getElementById('btn-refoto-'+ctx).style.display='none';
+  document.getElementById('btn-camera-'+ctx).style.display='';
+  document.getElementById('foto-placeholder-'+ctx).style.display='';
+  document.getElementById('foto-'+ctx+'-data').value='';
+  const s=document.getElementById('status-foto-'+ctx);if(s)s.textContent='';
+}
+function refazerFotoSilent(ctx){
+  ['foto-preview-','video-'].forEach(p=>{const el=document.getElementById(p+ctx);if(el)el.style.display='none';});
+  const ids=['btn-camera-','btn-flip-','btn-capturar-','btn-refoto-'];
+  const shows=['','none','none','none'];
+  ids.forEach((p,i)=>{const el=document.getElementById(p+ctx);if(el)el.style.display=shows[i];});
+  const ph=document.getElementById('foto-placeholder-'+ctx);if(ph)ph.style.display='';
+  document.getElementById('foto-'+ctx+'-data').value='';
+  const s=document.getElementById('status-foto-'+ctx);if(s)s.textContent='';
+}
+function uploadFoto(input,ctx){
+  const file=input.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const tmpImg=new Image();
+    tmpImg.onload=()=>{
+      const tc=document.createElement('canvas');tc.width=tmpImg.width;tc.height=tmpImg.height;tc.getContext('2d').drawImage(tmpImg,0,0);
+      const data=comprimirImagem(tc,800,0.72);
+      document.getElementById('foto-'+ctx+'-data').value=data;
+      const img=document.getElementById('foto-preview-'+ctx);img.src=data;img.style.display='';
+      document.getElementById('foto-placeholder-'+ctx).style.display='none';
+      document.getElementById('video-'+ctx).style.display='none';
+      document.getElementById('btn-capturar-'+ctx).style.display='none';
+      document.getElementById('btn-flip-'+ctx).style.display='none';
+      document.getElementById('btn-refoto-'+ctx).style.display='';
+      const s=document.getElementById('status-foto-'+ctx);s.textContent='✓ Foto enviada';s.style.color='var(--green)';
+    };
+    tmpImg.src=e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ── UPLOAD AJAX + SUBMIT ──
+async function enviarImagemAjax(b64,inputNomeId){
+  if(!b64)return true;
+  if(document.getElementById(inputNomeId).value)return true;
+  try{
+    const resp=await fetch('/upload_imagem',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({imagem:b64})});
+    const json=await resp.json();
+    if(json.nome){document.getElementById(inputNomeId).value=json.nome;return true;}
+    alert('Erro ao enviar imagem: '+(json.erro||'desconhecido'));return false;
+  }catch(e){alert('Erro de conexão.');return false;}
+}
+
+async function submeterDevolucao(){
+  if(!document.getElementById('sig-dev').value){alert('Por favor, colete a assinatura antes de confirmar.');return;}
+  if(!document.getElementById('foto-dev-data').value){alert('Por favor, capture a foto antes de confirmar.');return;}
+  const btn=document.getElementById('btn-confirmar-dev');
+  btn.disabled=true;btn.textContent='Enviando...';
+  const ok=await enviarImagemAjax(document.getElementById('foto-dev-data').value,'foto-dev-nome');
+  if(!ok){btn.disabled=false;btn.innerHTML='<span class="material-icons" style="font-size:16px;">check_circle</span> Confirmar Devolução';return;}
+  document.getElementById('foto-dev-data').value='';
+  const formData=new FormData(document.getElementById('form-dev'));
+  await fetch('/devolver/'+modalDevId,{method:'POST',body:formData});
+  window.location.href='/';
+}
+</script>
+
+{% endblock %}

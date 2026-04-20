@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title">Funcionários</div>
+    <div class="page-sub">Colaboradores autorizados a retirar ferramentas</div>
+  </div>
+</div>
+
+<!-- FORM -->
+<div class="card" style="margin-bottom:24px;">
+  <div class="card-header">
+    <div class="card-title">
+      <span class="material-icons" style="color:var(--accent);font-size:18px;">person_add</span>
+      Cadastrar Funcionário
+    </div>
+  </div>
+  <div class="card-body">
+    <form method="post">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Nome Completo *</label>
+          <input type="text" name="nome" placeholder="Nome do funcionário" required>
+        </div>
+        <div class="form-group">
+          <label>Matrícula</label>
+          <input type="text" name="matricula" placeholder="Ex: 2024-001">
+        </div>
+        <div class="form-group">
+          <label>Setor / Departamento</label>
+          <input type="text" name="setor" placeholder="Ex: Manutenção">
+        </div>
+        <div class="form-group">
+          <label>Telefone</label>
+          <input type="text" name="telefone" placeholder="Ex: (62) 99999-0000">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+          <span class="material-icons" style="font-size:16px;">save</span>
+          Cadastrar
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- LISTA -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      <span class="material-icons" style="color:var(--text2);font-size:18px;">groups</span>
+      Funcionários Cadastrados ({{ funcionarios|length }})
+    </div>
+  </div>
+
+  {% if funcionarios %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Matrícula</th>
+          <th>Nome</th>
+          <th>Setor</th>
+          <th>Telefone</th>
+          <th>Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in funcionarios %}
+        <tr>
+          <td class="td-mono">{{ f['matricula'] or '—' }}</td>
+          <td class="td-name">{{ f['nome'] }}</td>
+          <td style="color:var(--text2);">{{ f['setor'] or '—' }}</td>
+          <td class="td-mono">{{ f['telefone'] or '—' }}</td>
+          <td>
+            <form method="post" action="/funcionarios/excluir/{{ f['id'] }}"
+                  onsubmit="return confirm('Remover {{ f['nome'] }}?')">
+              <button type="submit" class="btn btn-ghost btn-sm btn-icon" title="Remover">
+                <span class="material-icons" style="font-size:16px;">delete</span>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">👷</div>
+    <div class="empty-title">Nenhum funcionário cadastrado</div>
+    <div class="empty-sub">Cadastre acima para habilitar o controle por colaborador.</div>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

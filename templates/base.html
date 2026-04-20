@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AlmoxControl Pro</title>
+  <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='icone.ico') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-icon">🔧</div>
+    Almox<em>Control</em>
+  </div>
+  <div class="topbar-right">
+    <span class="topbar-date" id="topbar-date"></span>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav class="navbar">
+  <a href="/" class="{% if request.path == '/' %}active{% endif %}">
+    <span class="material-icons nav-icon">dashboard</span> Dashboard
+  </a>
+  <a href="/ferramentas" class="{% if '/ferramentas' in request.path %}active{% endif %}">
+    <span class="material-icons nav-icon">handyman</span> Ferramentas
+  </a>
+  <a href="/funcionarios" class="{% if '/funcionarios' in request.path %}active{% endif %}">
+    <span class="material-icons nav-icon">badge</span> Funcionários
+  </a>
+  <a href="/movimentar" class="{% if '/movimentar' in request.path %}active{% endif %}">
+    <span class="material-icons nav-icon">output</span> Registrar Saída
+  </a>
+  <a href="/controle" class="{% if '/controle' in request.path %}active{% endif %}">
+    <span class="material-icons nav-icon">assessment</span> Histórico
+  </a>
+</nav>
+
+<!-- FLASH MESSAGES -->
+{% with msgs = get_flashed_messages(with_categories=true) %}
+{% if msgs %}
+<div class="flash-container" id="flash-container">
+  {% for cat, msg in msgs %}
+  <div class="flash {{ cat }}">
+    <span class="material-icons" style="font-size:18px;">
+      {{ 'check_circle' if cat == 'success' else 'error' }}
+    </span>
+    {{ msg }}
+  </div>
+  {% endfor %}
+</div>
+<script>
+  setTimeout(() => {
+    const fc = document.getElementById('flash-container');
+    if (fc) fc.style.opacity = '0', fc.style.transition = 'opacity 0.5s', setTimeout(() => fc.remove(), 500);
+  }, 3500);
+</script>
+{% endif %}
+{% endwith %}
+
+<!-- CONTENT -->
+<div class="content">
+  {% block content %}{% endblock %}
+</div>
+
+<script>
+  // Date badge
+  const d = new Date();
+  document.getElementById('topbar-date').textContent =
+    d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+</script>
+
+</body>
+</html>

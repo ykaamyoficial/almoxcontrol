@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title">Ferramentas</div>
+    <div class="page-sub">Cadastro e gerenciamento do acervo</div>
+  </div>
+</div>
+
+<!-- FORM CADASTRO -->
+<div class="card" style="margin-bottom:24px;">
+  <div class="card-header">
+    <div class="card-title">
+      <span class="material-icons" style="color:var(--accent);font-size:18px;">add_circle</span>
+      Cadastrar Nova Ferramenta
+    </div>
+  </div>
+  <div class="card-body">
+    <form method="post">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Nome da Ferramenta *</label>
+          <input type="text" name="nome" placeholder="Ex: Furadeira Bosch GSB 13 RE" required>
+        </div>
+        <div class="form-group">
+          <label>Código / Patrimônio</label>
+          <input type="text" name="codigo" placeholder="Ex: FERR-001">
+        </div>
+        <div class="form-group">
+          <label>Categoria</label>
+          <select name="categoria">
+            <option value="">Selecionar...</option>
+            <option>Furadeiras e Parafusadeiras</option>
+            <option>Serras e Lixadeiras</option>
+            <option>Chaves e Alicates</option>
+            <option>Medição e Nível</option>
+            <option>Equipamentos de Solda</option>
+            <option>Ferramentas Manuais</option>
+            <option>Outros</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Localização no Estoque</label>
+          <input type="text" name="localizacao" placeholder="Ex: Prateleira A3">
+        </div>
+        <div class="form-group">
+          <label>Quantidade Inicial *</label>
+          <input type="number" name="quantidade" min="1" value="1" required>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">
+          <span class="material-icons" style="font-size:16px;">save</span>
+          Cadastrar
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- LISTA -->
+<div class="card">
+  <div class="card-header">
+    <div class="card-title">
+      <span class="material-icons" style="color:var(--text2);font-size:18px;">inventory_2</span>
+      Acervo ({{ ferramentas|length }} itens)
+    </div>
+    <form method="get" style="display:flex;gap:8px;">
+      <input type="text" name="busca" value="{{ busca }}" placeholder="Buscar..." style="width:200px;padding:7px 12px;font-size:13px;">
+      <button type="submit" class="btn btn-ghost btn-sm">Buscar</button>
+      {% if busca %}<a href="/ferramentas" class="btn btn-ghost btn-sm">Limpar</a>{% endif %}
+    </form>
+  </div>
+
+  {% if ferramentas %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Código</th>
+          <th>Nome</th>
+          <th>Categoria</th>
+          <th>Localização</th>
+          <th>Qtd. Disponível</th>
+          <th>Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in ferramentas %}
+        <tr>
+          <td class="td-mono">{{ f['codigo'] or '—' }}</td>
+          <td class="td-name">{{ f['nome'] }}</td>
+          <td style="font-size:13px;color:var(--text2);">{{ f['categoria'] or '—' }}</td>
+          <td class="td-mono">{{ f['localizacao'] or '—' }}</td>
+          <td>
+            <span class="badge {% if f['quantidade'] > 0 %}badge-green{% else %}badge-red{% endif %}">
+              {{ f['quantidade'] }} un.
+            </span>
+          </td>
+          <td>
+            <form method="post" action="/ferramentas/excluir/{{ f['id'] }}"
+                  onsubmit="return confirm('Remover {{ f['nome'] }}?')">
+              <button type="submit" class="btn btn-ghost btn-sm btn-icon" title="Remover">
+                <span class="material-icons" style="font-size:16px;">delete</span>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🔧</div>
+    <div class="empty-title">Nenhuma ferramenta encontrada</div>
+    <div class="empty-sub">{% if busca %}Tente outra busca.{% else %}Cadastre a primeira acima.{% endif %}</div>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

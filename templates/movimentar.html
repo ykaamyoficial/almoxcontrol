@@ -1,0 +1,633 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title">Registrar Saída</div>
+    <div class="page-sub">Entrega de ferramenta para funcionário</div>
+  </div>
+  <a href="/" class="btn btn-ghost">
+    <span class="material-icons" style="font-size:16px;">arrow_back</span>
+    Voltar
+  </a>
+</div>
+
+<style>
+/* ── AUTOCOMPLETE ── */
+.ac-wrap { position: relative; }
+.ac-list {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 99;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-top: none; border-radius: 0 0 var(--radius) var(--radius);
+  max-height: 220px; overflow-y: auto; display: none;
+}
+.ac-list.open { display: block; }
+.ac-item {
+  padding: 10px 14px; cursor: pointer; font-size: 13px;
+  border-bottom: 1px solid var(--border); transition: background 0.1s;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.ac-item:last-child { border-bottom: none; }
+.ac-item:hover, .ac-item.selected { background: var(--surface3); }
+.ac-item-main { color: var(--text); font-weight: 600; }
+.ac-item-sub { color: var(--text3); font-size: 11px; font-family: 'JetBrains Mono', monospace; }
+.ac-badge { display:inline-block; padding:1px 7px; border-radius:10px; font-size:10px; font-weight:700; margin-left:6px; }
+.ac-badge-green { background:var(--green-dim); color:var(--green); }
+.ac-badge-red   { background:var(--red-dim);   color:var(--red);   }
+
+/* ── CÂMERA ── */
+.foto-wrap video { width:100%; border-radius:8px; display:none; }
+.camera-flip-btn {
+  position:absolute; top:6px; right:6px; z-index:10;
+  background:rgba(0,0,0,0.55); border:none; border-radius:50%;
+  width:32px; height:32px; cursor:pointer; display:none;
+  align-items:center; justify-content:center; color:#fff;
+}
+.foto-wrap-inner { position:relative; }
+</style>
+
+<div class="card" style="max-width:720px;">
+  <div class="card-header">
+    <div class="card-title">
+      <span class="material-icons" style="color:var(--accent);font-size:18px;">output</span>
+      Nova Saída de Ferramenta
+    </div>
+  </div>
+  <div class="card-body">
+    <form method="post" enctype="multipart/form-data" id="form-saida">
+
+      <!-- Campos hidden que serão enviados -->
+      <input type="hidden" name="ferramenta"       id="hid-ferramenta">
+      <input type="hidden" name="funcionario"      id="hid-funcionario">
+      <input type="hidden" name="funcionario_nome" id="hid-func-nome">
+
+      <div class="form-grid">
+
+        <!-- ── FERRAMENTA AUTOCOMPLETE ── -->
+        <div class="form-group full">
+          <label>Ferramenta *</label>
+          <div class="ac-wrap">
+            <input type="text" id="inp-ferramenta" autocomplete="off"
+                   placeholder="Digite o nome ou código da ferramenta..."
+                   oninput="filtrarFerramentas(this.value)"
+                   onfocus="filtrarFerramentas(this.value)"
+                   onblur="fecharAcApos('ac-ferramentas')"
+                   required>
+            <div class="ac-list" id="ac-ferramentas"></div>
+          </div>
+          {% if not ferramentas %}
+          <small style="color:var(--red);font-size:12px;">Nenhuma ferramenta disponível em estoque.</small>
+          {% endif %}
+        </div>
+
+        <!-- ── FUNCIONÁRIO AUTOCOMPLETE ── -->
+        <div class="form-group full">
+          <label>Funcionário</label>
+          <div class="ac-wrap">
+            <input type="text" id="inp-funcionario" autocomplete="off"
+                   placeholder="Digite o nome ou matrícula (ou deixe em branco)..."
+                   oninput="filtrarFuncionarios(this.value)"
+                   onfocus="filtrarFuncionarios(this.value)"
+                   onblur="fecharAcApos('ac-funcionarios')">
+            <div class="ac-list" id="ac-funcionarios"></div>
+          </div>
+          <small style="color:var(--text3);font-size:11px;">Se não cadastrado, basta digitar o nome e continuar.</small>
+        </div>
+
+        <!-- QUANTIDADE -->
+        <div class="form-group">
+          <label>Quantidade *</label>
+          <input type="number" name="quantidade" min="1" value="1" required>
+        </div>
+
+        <!-- OBSERVAÇÃO -->
+        <div class="form-group">
+          <label>Observação / Finalidade</label>
+          <input type="text" name="observacao" placeholder="Ex: Manutenção elétrica sala B">
+        </div>
+
+      </div>
+
+      <!-- CONFIRMAÇÃO DE IDENTIDADE -->
+      <div class="confirmacao-section">
+        <div class="confirmacao-title">
+          <span class="material-icons" style="font-size:18px;color:var(--accent);">verified_user</span>
+          Confirmação de Identidade do Funcionário
+        </div>
+        <div class="confirmacao-sub">Assinatura e foto obrigatórias para registrar a retirada</div>
+
+        <div class="confirmacao-grid">
+
+          <!-- ASSINATURA -->
+          <div class="confirmacao-block">
+            <div class="confirmacao-block-title">
+              <span class="material-icons" style="font-size:15px;">draw</span>
+              Assinatura Digital *
+            </div>
+            <div class="canvas-wrap" id="canvas-wrap-saida">
+              <canvas id="canvas-saida" width="320" height="140"></canvas>
+              <div class="canvas-hint" id="canvas-hint-saida">Assine aqui com o dedo ou mouse</div>
+            </div>
+            <div class="canvas-actions">
+              <button type="button" class="btn btn-ghost btn-sm"
+                      onclick="limparCanvas('canvas-saida','canvas-hint-saida','sig-saida')">
+                <span class="material-icons" style="font-size:14px;">refresh</span> Limpar
+              </button>
+              <span class="canvas-status" id="status-saida"></span>
+            </div>
+            <input type="hidden" name="assinatura_saida" id="sig-saida">
+          </div>
+
+          <!-- FOTO -->
+          <div class="confirmacao-block">
+            <div class="confirmacao-block-title">
+              <span class="material-icons" style="font-size:15px;">photo_camera</span>
+              Foto do Funcionário *
+            </div>
+            <div class="foto-wrap" id="foto-wrap-saida">
+              <div class="foto-wrap-inner">
+                <video id="video-saida" autoplay playsinline muted
+                       style="display:none;width:100%;border-radius:8px;"></video>
+                <button type="button" class="camera-flip-btn" id="btn-flip-saida"
+                        onclick="virarCamera('saida')" title="Virar câmera">
+                  <span class="material-icons" style="font-size:16px;">flip_camera_ios</span>
+                </button>
+              </div>
+              <canvas id="foto-canvas-saida" style="display:none;"></canvas>
+              <img id="foto-preview-saida"
+                   style="display:none;width:100%;border-radius:8px;object-fit:cover;max-height:160px;">
+              <div class="foto-placeholder" id="foto-placeholder-saida">
+                <span class="material-icons" style="font-size:32px;color:var(--text3);">person</span>
+                <span style="font-size:12px;color:var(--text3);">Câmera não iniciada</span>
+              </div>
+            </div>
+            <div class="canvas-actions" style="flex-wrap:wrap;gap:6px;margin-top:6px;">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-camera-saida"
+                      onclick="iniciarCamera('saida','user')">
+                <span class="material-icons" style="font-size:14px;">videocam</span> Câmera frontal
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-camera-back-saida"
+                      onclick="iniciarCamera('saida','environment')">
+                <span class="material-icons" style="font-size:14px;">camera_rear</span> Câmera traseira
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-capturar-saida"
+                      onclick="capturarFoto('saida')" style="display:none;">
+                <span class="material-icons" style="font-size:14px;">camera</span> Capturar
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-refoto-saida"
+                      onclick="refazerFoto('saida')" style="display:none;">
+                <span class="material-icons" style="font-size:14px;">refresh</span> Refazer
+              </button>
+              <label class="btn btn-ghost btn-sm" style="cursor:pointer;" title="Enviar da galeria">
+                <span class="material-icons" style="font-size:14px;">upload</span>
+                <input type="file" id="upload-saida" accept="image/*" capture="user"
+                       style="display:none;" onchange="uploadFoto(this,'saida')">
+              </label>
+              <span class="canvas-status" id="status-foto-saida"></span>
+            </div>
+            <input type="hidden" name="foto_saida" id="foto-saida-data">
+            <input type="hidden" name="foto_saida_nome" id="foto-saida-nome">
+          </div>
+
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="btn-submit"
+                {% if not ferramentas %}disabled{% endif %}>
+          <span class="material-icons" style="font-size:16px;">output</span>
+          Registrar Saída
+        </button>
+        <a href="/" class="btn btn-ghost">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+// ================================================================
+//  DADOS DO SERVIDOR (Jinja → JS)
+// ================================================================
+const FERRAMENTAS = [
+  {% for f in ferramentas %}
+  { id: {{ f['id'] }}, nome: {{ f['nome']|tojson }}, codigo: {{ (f['codigo'] or '')|tojson }}, qtd: {{ f['quantidade'] }} },
+  {% endfor %}
+];
+
+const FUNCIONARIOS = [
+  {% for f in funcionarios %}
+  { id: {{ f['id'] }}, nome: {{ f['nome']|tojson }}, matricula: {{ (f['matricula'] or '')|tojson }}, setor: {{ (f['setor'] or '')|tojson }} },
+  {% endfor %}
+];
+
+// ================================================================
+//  AUTOCOMPLETE — FERRAMENTA
+// ================================================================
+function filtrarFerramentas(q) {
+  const list = document.getElementById('ac-ferramentas');
+  const term = q.trim().toLowerCase();
+  const matches = term.length === 0
+    ? FERRAMENTAS
+    : FERRAMENTAS.filter(f =>
+        f.nome.toLowerCase().includes(term) ||
+        f.codigo.toLowerCase().includes(term)
+      );
+
+  list.innerHTML = '';
+  if (matches.length === 0) {
+    list.innerHTML = '<div class="ac-item"><span class="ac-item-main" style="color:var(--text3);">Nenhuma ferramenta encontrada</span></div>';
+    list.classList.add('open');
+    return;
+  }
+
+  matches.forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'ac-item';
+    const badgeCls = f.qtd > 0 ? 'ac-badge-green' : 'ac-badge-red';
+    const badgeTxt = f.qtd > 0 ? `${f.qtd} un.` : 'sem estoque';
+    div.innerHTML = `
+      <span class="ac-item-main">
+        ${f.nome}
+        <span class="ac-badge ${badgeCls}">${badgeTxt}</span>
+      </span>
+      ${f.codigo ? `<span class="ac-item-sub">${f.codigo}</span>` : ''}
+    `;
+    div.addEventListener('mousedown', e => {
+      e.preventDefault();
+      selecionarFerramenta(f);
+    });
+    list.appendChild(div);
+  });
+  list.classList.add('open');
+}
+
+function selecionarFerramenta(f) {
+  document.getElementById('inp-ferramenta').value =
+    f.nome + (f.codigo ? ` [${f.codigo}]` : '') + ` — ${f.qtd} disponível(is)`;
+  document.getElementById('hid-ferramenta').value = f.id;
+  document.getElementById('ac-ferramentas').classList.remove('open');
+}
+
+// ================================================================
+//  AUTOCOMPLETE — FUNCIONÁRIO
+// ================================================================
+function filtrarFuncionarios(q) {
+  const list = document.getElementById('ac-funcionarios');
+  const term = q.trim().toLowerCase();
+
+  // Sem texto: não abre lista (pode ser nome avulso)
+  if (term.length === 0) {
+    list.classList.remove('open');
+    document.getElementById('hid-funcionario').value = '';
+    document.getElementById('hid-func-nome').value = '';
+    return;
+  }
+
+  const matches = FUNCIONARIOS.filter(f =>
+    f.nome.toLowerCase().includes(term) ||
+    f.matricula.toLowerCase().includes(term)
+  );
+
+  list.innerHTML = '';
+
+  // Sempre oferece opção de usar como nome avulso
+  const divAvulso = document.createElement('div');
+  divAvulso.className = 'ac-item';
+  divAvulso.innerHTML = `
+    <span class="ac-item-main">✏️ Usar "<strong>${q}</strong>" como nome avulso</span>
+    <span class="ac-item-sub">Funcionário não cadastrado</span>
+  `;
+  divAvulso.addEventListener('mousedown', e => {
+    e.preventDefault();
+    selecionarFuncionarioAvulso(q);
+  });
+  list.appendChild(divAvulso);
+
+  matches.forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'ac-item';
+    div.innerHTML = `
+      <span class="ac-item-main">${f.nome}</span>
+      <span class="ac-item-sub">
+        ${f.matricula ? 'Mat: ' + f.matricula : ''}
+        ${f.setor ? ' · ' + f.setor : ''}
+      </span>
+    `;
+    div.addEventListener('mousedown', e => {
+      e.preventDefault();
+      selecionarFuncionario(f);
+    });
+    list.appendChild(div);
+  });
+
+  list.classList.add('open');
+}
+
+function selecionarFuncionario(f) {
+  document.getElementById('inp-funcionario').value = f.nome + (f.matricula ? ` (${f.matricula})` : '');
+  document.getElementById('hid-funcionario').value = f.id;
+  document.getElementById('hid-func-nome').value   = f.nome;
+  document.getElementById('ac-funcionarios').classList.remove('open');
+}
+
+function selecionarFuncionarioAvulso(nome) {
+  document.getElementById('inp-funcionario').value  = nome;
+  document.getElementById('hid-funcionario').value  = '';
+  document.getElementById('hid-func-nome').value    = nome;
+  document.getElementById('ac-funcionarios').classList.remove('open');
+}
+
+function fecharAcApos(id) {
+  // Pequeno delay para permitir o mousedown do item ser processado antes
+  setTimeout(() => document.getElementById(id).classList.remove('open'), 200);
+}
+
+// Se o usuário sair do campo sem selecionar, usa o texto como nome avulso
+document.getElementById('inp-funcionario').addEventListener('blur', function() {
+  const val = this.value.trim();
+  if (val && !document.getElementById('hid-func-nome').value) {
+    document.getElementById('hid-func-nome').value = val;
+  }
+});
+
+// ================================================================
+//  ASSINATURA
+// ================================================================
+(function() {
+  function initCanvas(id, hintId, hiddenId) {
+    const canvas = document.getElementById(id);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let drawing = false, moved = false;
+
+    function pos(e) {
+      const r = canvas.getBoundingClientRect();
+      const src = e.touches ? e.touches[0] : e;
+      return {
+        x: (src.clientX - r.left) * (canvas.width / r.width),
+        y: (src.clientY - r.top)  * (canvas.height / r.height)
+      };
+    }
+    function start(e) {
+      e.preventDefault(); drawing = true; moved = false;
+      const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y);
+      document.getElementById(hintId).style.display = 'none';
+    }
+    function move(e) {
+      e.preventDefault(); if (!drawing) return; moved = true;
+      const p = pos(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+    }
+    function end(e) {
+      e.preventDefault();
+      if (drawing && moved) {
+        document.getElementById(hiddenId).value = canvas.toDataURL('image/png');
+        const sId = id.includes('saida') ? 'status-saida' : 'status-dev';
+        const s = document.getElementById(sId);
+        if (s) { s.textContent = '✓ Assinado'; s.style.color = 'var(--green)'; }
+      }
+      drawing = false;
+    }
+    canvas.addEventListener('mousedown', start);
+    canvas.addEventListener('mousemove', move);
+    canvas.addEventListener('mouseup',   end);
+    canvas.addEventListener('touchstart', start, { passive: false });
+    canvas.addEventListener('touchmove',  move,  { passive: false });
+    canvas.addEventListener('touchend',   end,   { passive: false });
+  }
+
+  window.limparCanvas = function(id, hintId, hiddenId) {
+    const canvas = document.getElementById(id);
+    canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    document.getElementById(hintId).style.display = '';
+    document.getElementById(hiddenId).value = '';
+    const sId = id.includes('saida') ? 'status-saida' : 'status-dev';
+    const s = document.getElementById(sId);
+    if (s) s.textContent = '';
+  };
+
+  initCanvas('canvas-saida', 'canvas-hint-saida', 'sig-saida');
+})();
+
+// ================================================================
+//  CÂMERA — corrigida para celular
+// ================================================================
+const streams = {};
+const cameraFacing = {};
+
+async function iniciarCamera(ctx, facing) {
+  // Para câmera anterior se existir
+  if (streams[ctx]) streams[ctx].getTracks().forEach(t => t.stop());
+
+  cameraFacing[ctx] = facing || 'user';
+
+  const constraints = {
+    video: {
+      facingMode: { ideal: cameraFacing[ctx] },
+      width:  { ideal: 1280 },
+      height: { ideal: 720 }
+    },
+    audio: false
+  };
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    streams[ctx] = stream;
+
+    const video = document.getElementById('video-' + ctx);
+    video.srcObject = stream;
+    video.style.display = '';
+
+    // Aguarda metadados para garantir que o vídeo está pronto
+    await new Promise(res => {
+      video.onloadedmetadata = () => { video.play(); res(); };
+    });
+
+    document.getElementById('foto-placeholder-' + ctx).style.display = 'none';
+    document.getElementById('btn-camera-' + ctx).style.display       = 'none';
+
+    const backBtn = document.getElementById('btn-camera-back-' + ctx);
+    if (backBtn) backBtn.style.display = 'none';
+
+    document.getElementById('btn-capturar-' + ctx).style.display = '';
+    document.getElementById('btn-flip-' + ctx).style.display     = 'flex';
+
+  } catch (err) {
+    console.error('Câmera erro:', err);
+    let msg = 'Não foi possível acessar a câmera.';
+    if (err.name === 'NotAllowedError')  msg = 'Permissão de câmera negada. Permita o acesso nas configurações do navegador.';
+    if (err.name === 'NotFoundError')    msg = 'Nenhuma câmera encontrada neste dispositivo.';
+    if (err.name === 'NotReadableError') msg = 'Câmera em uso por outro aplicativo.';
+    alert(msg + '\n\nUse o botão 📎 para enviar uma foto da galeria.');
+  }
+}
+
+function virarCamera(ctx) {
+  const novaFace = cameraFacing[ctx] === 'user' ? 'environment' : 'user';
+  iniciarCamera(ctx, novaFace);
+}
+
+// Comprime imagem para no máximo 800px e qualidade 0.72 (~100-200KB)
+function comprimirImagem(srcCanvas, maxDim, quality) {
+  let w = srcCanvas.width, h = srcCanvas.height;
+  if (w > maxDim || h > maxDim) {
+    const r = Math.min(maxDim / w, maxDim / h);
+    w = Math.round(w * r); h = Math.round(h * r);
+  }
+  const tmp = document.createElement('canvas');
+  tmp.width = w; tmp.height = h;
+  tmp.getContext('2d').drawImage(srcCanvas, 0, 0, w, h);
+  return tmp.toDataURL('image/jpeg', quality);
+}
+
+function capturarFoto(ctx) {
+  const video = document.getElementById('video-' + ctx);
+  const fc    = document.getElementById('foto-canvas-' + ctx);
+  fc.width  = video.videoWidth  || 640;
+  fc.height = video.videoHeight || 480;
+  fc.getContext('2d').drawImage(video, 0, 0);
+
+  const data = comprimirImagem(fc, 800, 0.72);
+  document.getElementById('foto-' + ctx + '-data').value = data;
+
+  const img = document.getElementById('foto-preview-' + ctx);
+  img.src = data; img.style.display = '';
+  video.style.display = 'none';
+
+  if (streams[ctx]) streams[ctx].getTracks().forEach(t => t.stop());
+
+  document.getElementById('btn-capturar-' + ctx).style.display = 'none';
+  document.getElementById('btn-flip-' + ctx).style.display     = 'none';
+  document.getElementById('btn-refoto-' + ctx).style.display   = '';
+
+  const s = document.getElementById('status-foto-' + ctx);
+  s.textContent = '✓ Foto capturada'; s.style.color = 'var(--green)';
+}
+
+function refazerFoto(ctx) {
+  document.getElementById('foto-preview-' + ctx).style.display  = 'none';
+  document.getElementById('btn-refoto-' + ctx).style.display    = 'none';
+  document.getElementById('btn-camera-' + ctx).style.display    = '';
+  const backBtn = document.getElementById('btn-camera-back-' + ctx);
+  if (backBtn) backBtn.style.display = '';
+  document.getElementById('foto-placeholder-' + ctx).style.display = '';
+  document.getElementById('foto-' + ctx + '-data').value = '';
+  const s = document.getElementById('status-foto-' + ctx);
+  if (s) s.textContent = '';
+}
+
+function uploadFoto(input, ctx) {
+  const file = input.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    // Comprime imagem carregada da galeria também
+    const tmpImg = new Image();
+    tmpImg.onload = () => {
+      const tmpCanvas = document.createElement('canvas');
+      tmpCanvas.width  = tmpImg.width;
+      tmpCanvas.height = tmpImg.height;
+      tmpCanvas.getContext('2d').drawImage(tmpImg, 0, 0);
+      const data = comprimirImagem(tmpCanvas, 800, 0.72);
+      document.getElementById('foto-' + ctx + '-data').value = data;
+      const img = document.getElementById('foto-preview-' + ctx);
+      img.src = data; img.style.display = '';
+      document.getElementById('foto-placeholder-' + ctx).style.display = 'none';
+      document.getElementById('video-' + ctx).style.display            = 'none';
+      document.getElementById('btn-capturar-' + ctx).style.display     = 'none';
+      document.getElementById('btn-flip-' + ctx).style.display         = 'none';
+      document.getElementById('btn-refoto-' + ctx).style.display       = '';
+      const s = document.getElementById('status-foto-' + ctx);
+      s.textContent = '✓ Foto enviada'; s.style.color = 'var(--green)';
+    };
+    tmpImg.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ================================================================
+//  UPLOAD AJAX + VALIDAÇÃO
+// ================================================================
+
+// Envia imagem base64 para o servidor e retorna o nome do arquivo salvo
+async function enviarImagemAjax(b64, inputNomeId) {
+  if (!b64) return true; // sem imagem, ok
+  // Se já foi enviada antes (tem nome no hidden), não reenvia
+  if (document.getElementById(inputNomeId) && document.getElementById(inputNomeId).value) return true;
+
+  try {
+    const resp = await fetch('/upload_imagem', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imagem: b64 })
+    });
+    const json = await resp.json();
+    if (json.nome) {
+      if (document.getElementById(inputNomeId)) {
+        document.getElementById(inputNomeId).value = json.nome;
+      }
+      return true;
+    } else {
+      alert('Erro ao enviar imagem: ' + (json.erro || 'desconhecido'));
+      return false;
+    }
+  } catch(e) {
+    alert('Erro de conexão ao enviar imagem. Verifique se o servidor está ativo.');
+    return false;
+  }
+}
+
+async function validarFormSaida() {
+  const inputFunc = document.getElementById('inp-funcionario').value.trim();
+  if (inputFunc && !document.getElementById('hid-func-nome').value) {
+    document.getElementById('hid-func-nome').value = inputFunc;
+  }
+
+  if (!document.getElementById('hid-ferramenta').value) {
+    alert('Por favor, selecione uma ferramenta da lista.');
+    document.getElementById('inp-ferramenta').focus();
+    return false;
+  }
+  if (!document.getElementById('sig-saida').value) {
+    alert('Por favor, colete a assinatura do funcionário antes de registrar a saída.');
+    return false;
+  }
+  if (!document.getElementById('foto-saida-data').value) {
+    alert('Por favor, capture a foto do funcionário antes de registrar a saída.');
+    return false;
+  }
+  return true;
+}
+
+// Intercepta o submit: envia imagem via AJAX primeiro, depois submete o form
+document.getElementById('form-saida').addEventListener('submit', async function(e) {
+  e.preventDefault();
+
+  const ok = await validarFormSaida();
+  if (!ok) return;
+
+  // Mostra feedback de carregamento
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+  btn.textContent = 'Enviando...';
+
+  // Upload da foto via AJAX (evita payload gigante no form)
+  const fotoB64 = document.getElementById('foto-saida-data').value;
+  const uploadOk = await enviarImagemAjax(fotoB64, 'foto-saida-nome');
+  if (!uploadOk) {
+    btn.disabled = false;
+    btn.innerHTML = '<span class="material-icons" style="font-size:16px;">output</span> Registrar Saída';
+    return;
+  }
+
+  // Limpa o base64 do form para não reenviar (já foi salvo via AJAX)
+  document.getElementById('foto-saida-data').value = '';
+
+  // Submete o form normalmente (só texto + assinatura)
+  this.submit();
+});
+</script>
+
+{% endblock %}
